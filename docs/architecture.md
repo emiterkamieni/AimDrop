@@ -27,6 +27,11 @@ of the app's 512 KiB limit for its own generated receiver avatar. Applying that
 outgoing-image limit to incoming identities can reject valid macOS pairing
 after successful PIN authentication.
 
+The advertised TXT auth tag is derived by Rapport from the stored IRK and its
+date. macOS 27 derives it only for a date in the current local calendar month.
+When the stored IRK fails and a fresh one works, the helper re-dates only the
+IRK; the signing key, identifiers, presentation and enrolled peers are kept.
+
 The Python worker validates and unpacks transfers into the app-owned inbox.
 Only complete receipts are offered for saving. Saving copies files to a staging
 directory on the destination volume, then publishes each item without overwriting

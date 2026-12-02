@@ -68,6 +68,21 @@ actor NativeReceiverHost {
             "sid": state.serverID, "sn": state.loopback ? "pl.airfolder.protocolprobe" : "com.apple.sharingd.AirDrop",
             "dnm": state.receiverName]
     }
+    /// macOS 27 Rapport derives the auth tag only for an IRK dated in the
+    /// current local calendar month (kNotPreparedErr otherwise); macOS 26 also
+    /// accepts older dates. Re-date it only when the stored one fails and a
+    /// fresh one works. Any remaining failure is reported by serviceValues().
+    private func renewIRKIfNeeded() async {
+        guard AFProbeAuthTag(state.irk, state.serverID, state.dateAdded) == nil else { return }
+        do {
+            let date = Date()
+            let irk = try PairingStore.newIRK(date: date)
+            guard AFProbeAuthTag(irk, state.serverID, date) != nil else { print("native_irk_renewal_unavailable"); return }
+            try state.store.renewIRK(irk, dateAdded: date)
+        } catch { print("native_irk_renewal_failed"); return }
+        print("native_irk_renewed")
+        await state.files?.updateIdentity(state.identity)
+    }
     private func service(type: String) throws -> NWListener.Service {
         NWListener.Service(name: "AimDrop-" + state.serverID, type: type, txtRecord: NWTXTRecord(try serviceValues()))
     }
@@ -87,6 +102,7 @@ actor NativeReceiverHost {
         #endif
     }
     private func publishPairingActors() async throws {
+        await renewIRKIfNeeded()
         for (prePair, type) in [(true, "_appSvcPrePair._tcp"), (false, "_applicationServicePairing._tcp")] {
             let parameters = try serverParameters(state: state, prePair: prePair)
             let system = state.loopback ? NWActorSystem(service: try service(type: type), parameters: parameters)
@@ -102,7 +118,7 @@ actor NativeReceiverHost {
             }
         }
         if state.loopback { events.send("discovery_status", ["status": "advertising"]) }
-        else { try refreshAdvertisement() }
+        else { try await refreshAdvertisement() }
     }
     func endpointPorts() -> [String: Any] {
         var ports: [String: Any] = [:]
@@ -118,7 +134,8 @@ actor NativeReceiverHost {
         for (system, actor, _) in systems { system.invalidateActor(actor); system.listener?.cancel() }
         systems.removeAll()
     }
-    func refreshAdvertisement() throws {
+    func refreshAdvertisement() async throws {
+        await renewIRKIfNeeded()
         guard systems.count == 2 else { return } // A profile replacement may be awaiting a listener.
         if state.loopback {
             for (system, _, type) in systems { system.listener?.service = try service(type: type) }

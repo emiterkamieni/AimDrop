@@ -61,8 +61,13 @@ final class NativeFileService: @unchecked Sendable {
                 self?.connections.removeAll { $0 === connection }
                 self?.checkDrained()
             }
-            connection.stateUpdateHandler = { [weak request] state in
+            connection.stateUpdateHandler = { [weak request, weak connection] state in
                 print("native_http3_state=\(state)")
+                if case .ready = state, let connection {
+                    let quic = connection.metadata(definition: NWProtocolQUIC.definition) as? NWProtocolQUIC.Metadata
+                    let alpn = quic.flatMap { sec_protocol_metadata_get_negotiated_protocol($0.securityProtocolMetadata) }
+                    print("native_http3_alpn=\(alpn.map { String(cString: $0) } ?? "none")")
+                }
                 if case .failed = state { request?.cancel() }
                 if case .cancelled = state { request?.cancel() }
             }
@@ -219,7 +224,10 @@ final class HTTP3BackendRequest: @unchecked Sendable {
             guard !self.finished else { return }
             do {
                 if let newPath, self.path == nil {
-                    guard ["/Discover", "/Ask", "/Upload"].contains(newPath) else { throw ProbeError.invalidArgument }
+                    guard ["/Discover", "/Ask", "/Upload"].contains(newPath) else {
+                        let shown = String(newPath.prefix(64).map { $0.isASCII && ($0.isLetter || $0.isNumber || "/_-.".contains($0)) ? $0 : "?" })
+                        throw ProbeError.stage("unexpected path " + shown)
+                    }
                     self.path = newPath
                     print("native_http3_request path=\(newPath)")
                 }
@@ -321,7 +329,7 @@ final class HTTP3BackendRequest: @unchecked Sendable {
     }
 
     func forward() {
-        guard let path else { fail(ProbeError.invalidArgument); return }
+        guard let path else { fail(ProbeError.stage("request without path")); return }
         let url = URL(string: "https://[::1]:\(backend.port)" + path)!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

@@ -77,7 +77,7 @@ final class PairingStore: @unchecked Sendable {
     }
 
     func snapshot() -> State { lock.lock(); defer { lock.unlock() }; return state }
-    private static func newIRK(date: Date) throws -> Data {
+    static func newIRK(date: Date) throws -> Data {
         var irk = Data(count: 16)
         guard irk.withUnsafeMutableBytes({ SecRandomCopyBytes(kSecRandomDefault, $0.count, $0.baseAddress!) }) == errSecSuccess else { throw ProbeError.unavailable }
         dlopen("/System/Library/PrivateFrameworks/Rapport.framework/Rapport", RTLD_LAZY | RTLD_GLOBAL)
@@ -107,6 +107,16 @@ final class PairingStore: @unchecked Sendable {
         try save(updated)
         state = updated
         return true
+    }
+    /// Re-dates only the advertised IRK. The signing key, identifiers,
+    /// presentation and PIN-enrolled peers stay, so no new PIN is needed.
+    func renewIRK(_ irk: Data, dateAdded: Date) throws {
+        lock.lock(); defer { lock.unlock() }
+        let updated = State(version: state.version, signingSeed: state.signingSeed, serverID: state.serverID,
+                            deviceID: state.deviceID, irk: irk, dateAdded: dateAdded, peers: state.peers,
+                            presentedName: state.presentedName, presentedAvatarDigest: state.presentedAvatarDigest)
+        try save(updated)
+        state = updated
     }
     func trustedKeys(now: Date = Date()) -> [Data] {
         snapshot().peers.filter { $0.expiresAt > now }.map(\.publicKey)
