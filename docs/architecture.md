@@ -32,6 +32,11 @@ date. macOS 27 derives it only for a date in the current local calendar month.
 When the stored IRK fails and a fresh one works, the helper re-dates only the
 IRK; the signing key, identifiers, presentation and enrolled peers are kept.
 
+Transfer endpoints come from the native application-service pairing actor over
+one long-lived internal connection. A failed call is retried once, because AWDL
+readdressing can leave that connection bound to an address that no longer
+routes; the actor system reconnects for the retry.
+
 The Python worker validates and unpacks transfers into the app-owned inbox.
 Only complete receipts are offered for saving. Saving copies files to a staging
 directory on the destination volume, then publishes each item without overwriting

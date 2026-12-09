@@ -26,6 +26,9 @@ final class NativeFileService: @unchecked Sendable {
     var browser: NWBrowser?
     var actorSystem: NWActorSystem?
     var peer: RPPairingDistributedActor?
+    // Test-only: the first resolve fails as if its connection had gone stale.
+    private var injectStaleResolve = ProcessInfo.processInfo.environment["AIRFOLDER_PROBE_STALE_RESOLVE"] == "1"
+    private let injectionLock = NSLock()
     var connections: [NWConnection] = []
     var requests: [HTTP3BackendRequest] = []
     private var accepting = true
@@ -127,7 +130,19 @@ final class NativeFileService: @unchecked Sendable {
 
     func resolve(publicKey: Data) async throws -> RPPairingBonjourResolveResponse {
         guard let peer else { throw ProbeError.stage("native actor unavailable") }
-        let response = try await peer.resolveBonjour(clientPublicKey: publicKey)
+        let response: RPPairingBonjourResolveResponse
+        do {
+            if injectionLock.withLock({ () -> Bool in defer { injectStaleResolve = false }; return injectStaleResolve }) {
+                throw ProbeError.stage("injected stale actor connection")
+            }
+            response = try await peer.resolveBonjour(clientPublicKey: publicKey)
+        } catch {
+            // The actor connection keeps the AWDL address it was opened on. After
+            // AWDL readdressing, a call failed after 18 s (NWError 65) and the
+            // PIN-pairing sender gave up. The system then reconnects: retry once.
+            print("native_file_endpoint_retry")
+            response = try await peer.resolveBonjour(clientPublicKey: publicKey)
+        }
         print("native_file_endpoint_resolved key_bytes=\(response.serverPublicKey.count)")
         return response
     }

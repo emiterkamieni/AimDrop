@@ -210,6 +210,7 @@ python3 scripts/research/build-pairing-prototypes.py
 python3 scripts/native-smoke.py --app dist/AimDrop.app
 python3 scripts/check-native-update.py --app dist/AimDrop.app
 python3 scripts/check-irk-renewal.py --app dist/AimDrop.app
+python3 scripts/check-actor-reconnect.py --app dist/AimDrop.app
 
 # Full PIN expiry / late retry / fresh-code check (about two minutes)
 python3 scripts/check-pin-expiry.py --app dist/AimDrop.app

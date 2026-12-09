@@ -432,6 +432,12 @@ func runClient(prePairPort: UInt16, pairingPort: UInt16, wrongPIN: Bool, largePe
     if largePeerImage { outgoing.contactImageData = Data(repeating: 0xa5, count: 551_006) }
     try await peer.shareTemporaryIdentities([outgoing])
     print("temporary_identity_exchange=mutual")
+    if ProcessInfo.processInfo.environment["AIRFOLDER_CLIENT_RESOLVE_AFTER_PAIRING"] == "1" {
+        // Native senders request the transfer endpoint on the same PIN connection.
+        guard let client = AFCreateHTTP3ClientParameters(), let key = AFQUICPublicKey(client) else { throw ProbeError.stage("client public key") }
+        let response = try await peer.resolveBonjour(clientPublicKey: key)
+        print("pin_pairing_resolve=ok key_bytes=\(response.serverPublicKey.count)")
+    }
 }
 
 @main struct Prototype {
