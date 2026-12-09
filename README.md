@@ -15,9 +15,9 @@ discards a transfer.
  · [Releases](https://github.com/emiterkamieni/AimDrop/releases)
  · [Report an issue](https://github.com/emiterkamieni/AimDrop/issues)
 
-**Latest release: [0.8.8](https://github.com/emiterkamieni/AimDrop/releases/tag/v0.8.8) (build 28)**
-— fixes PIN pairing that could ask for the PIN again after it was accepted.
-See [what changed](docs/releases/0.8.8.md).
+**Latest release: [0.8.9](https://github.com/emiterkamieni/AimDrop/releases/tag/v0.8.9) (build 29)**
+— makes the Save button of unsaved transfers readable in the light appearance.
+See [what changed](docs/releases/0.8.9.md).
 
 ## Features
 
@@ -132,7 +132,7 @@ the latest release once using the [installation steps](#install). **0.8.4 was th
 first public release with the built-in installer**; subsequent releases can be
 installed from the app.
 
-Upgrading to **0.8.8 (build 28)** preserves stored pairing, receiver name, avatar,
+Upgrading to **0.8.9 (build 29)** preserves stored pairing, receiver name, avatar,
 settings and inbox files. The upgrade alone does not require a new PIN; changing
 the receiver name or avatar still does.
 
@@ -187,11 +187,11 @@ To prepare a release that can also be installed through AimDrop, sign the final
 ZIP and update feed using the release publisher's Keychain key:
 
 ```sh
-python3 -B scripts/prepare-update.py --version 0.8.8 --notes docs/releases/0.8.8.md
+python3 -B scripts/prepare-update.py --version 0.8.9 --notes docs/releases/0.8.9.md
 ```
 
 Upload **all three** outputs from `dist` to the same GitHub release:
-`AimDrop-0.8.8-macos-arm64.zip`, `appcast.xml`, and `SHA256SUMS`. Publish them
+`AimDrop-0.8.9-macos-arm64.zip`, `appcast.xml`, and `SHA256SUMS`. Publish them
 together and mark the release as **Latest**, so the stable update-feed URL points
 to it. Both the version and build number must increase for future releases.
 Use `--archive-only` when preparing a newer release while the current
