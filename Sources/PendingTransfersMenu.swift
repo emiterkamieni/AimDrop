@@ -97,14 +97,9 @@ private final class PendingTransferActionsView: NSView {
             button.target = self
             addSubview(button)
         }
+        // Only some appearances draw bezelColor; macOS 27's light menus do not.
+        // Keep the system title color, which a forced white made invisible there.
         saveButton.bezelColor = .controlAccentColor
-        let titleStyle = NSMutableParagraphStyle()
-        titleStyle.alignment = .center
-        saveButton.attributedTitle = NSAttributedString(string: saveButton.title, attributes: [
-            .font: ActionButtonStyle.font,
-            .foregroundColor: enabled ? NSColor.white : NSColor.disabledControlTextColor,
-            .paragraphStyle: titleStyle
-        ])
         saveButton.identifier = NSUserInterfaceItemIdentifier("savePendingTransfer")
         deleteButton.identifier = NSUserInterfaceItemIdentifier("deletePendingTransfer")
         saveButton.action = #selector(save)
