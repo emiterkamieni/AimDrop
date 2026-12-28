@@ -13,6 +13,9 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 APP = ROOT / "dist" / "AimDrop.app"
 CONTENTS = APP / "Contents"
 RESOURCES = CONTENTS / "Resources"
+MINIMUM_SYSTEM = "26.0"
+# Without an explicit target, swiftc requires the build Mac's own macOS version.
+TARGET = ["-target", "arm64-apple-macos" + MINIMUM_SYSTEM]
 
 
 def main():
@@ -42,11 +45,11 @@ def main():
     shutil.copy2(artwork / "AimDropAvatar.png", RESOURCES / "AimDropAvatar.png")
     subprocess.run([sys.executable, str(ROOT / "scripts/build-native.py"),
                     str(CONTENTS / "MacOS/AimDropReceiver")], check=True)
-    subprocess.run(["xcrun", "swiftc", "-O", "-framework", "Foundation", "-module-cache-path", str(cache),
+    subprocess.run(["xcrun", "swiftc", "-O", *TARGET, "-framework", "Foundation", "-module-cache-path", str(cache),
                     str(ROOT / "NativeInbox/trash.swift"), "-o", str(CONTENTS / "MacOS/AimDropTrash")], check=True)
     subprocess.run(["codesign", "--force", "--sign", "-", str(CONTENTS / "MacOS/AimDropTrash")], check=True)
     subprocess.run([
-        "xcrun", "swiftc", "-O", "-framework", "Cocoa", "-framework", "UserNotifications",
+        "xcrun", "swiftc", "-O", *TARGET, "-framework", "Cocoa", "-framework", "UserNotifications",
         "-framework", "QuickLookThumbnailing", "-framework", "UniformTypeIdentifiers", "-framework", "ImageIO",
         "-framework", "ServiceManagement",
         "-F", str(framework_dir), "-framework", "Sparkle", "-Xlinker", "-rpath", "-Xlinker", "@loader_path/../Frameworks",
@@ -117,7 +120,7 @@ def main():
             **({"AimDropUpdateExperiment": experiment, "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True}} if experiment else {}),
             "CFBundleDevelopmentRegion": "en",
             "CFBundleLocalizations": ["en", "pl", "de", "fr", "es", "it", "pt", "nl", "sv", "cs", "uk", "ja", "ko", "zh-Hans", "zh-Hant"],
-            "LSMinimumSystemVersion": "26.0",
+            "LSMinimumSystemVersion": MINIMUM_SYSTEM,
             "LSUIElement": True,
             "NSHighResolutionCapable": True,
             "NSLocalNetworkUsageDescription": "AimDrop receives the files you choose to share with AirDrop from your Apple devices.",

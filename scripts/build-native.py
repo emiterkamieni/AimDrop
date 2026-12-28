@@ -19,6 +19,7 @@ subprocess.run([
     *(["-D", "AIMDROP_EXPERIMENT_OLD"] if "--experiment-old" in sys.argv[2:] else []),
     "-target", "arm64-apple-macos14.0", "-I", str(ROOT / ".build/research-modules"),
     "-module-cache-path", str(ROOT / ".build/research-module-cache"),
+    "-no-stdlib-rpath",  # Swift 6 adds /usr/lib/swift; every library load is already absolute.
     "-import-objc-header", str(SOURCE / "pake-bridge.h"), str(ROOT / "NativeReceiver/helper.swift"),
     str(ROOT / "NativeReceiver/MDNSAnnouncement.swift"), str(ROOT / "NativeReceiver/AWDLAdvertisement.swift"),
     str(ROOT / "Sources/ReceiverAvatar.swift"),

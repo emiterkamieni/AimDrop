@@ -232,6 +232,19 @@ def verify_native(root, executable_dir):
     return binaries
 
 
+def verify_minimum_system(app):
+    """Compilers default to the build Mac's macOS; the app must open on the declared one."""
+    def number(value):
+        return tuple(int(part) for part in (value + ".0").split(".")[:2])
+
+    declared = plistlib.loads((app / "Contents/Info.plist").read_bytes())["LSMinimumSystemVersion"]
+    for path in sorted((app / "Contents/MacOS").iterdir()):
+        loads = run("/usr/bin/otool", "-arch", "arm64", "-l", path, capture_output=True, text=True).stdout
+        required = re.search(r"cmd LC_BUILD_VERSION\s+cmdsize \d+\s+platform \d+\s+minos ([\d.]+)", loads)
+        if not required or number(required[1]) > number(declared):
+            raise ValueError(f"{path.name} requires macOS {required[1] if required else 'unknown'}, but the app declares {declared}")
+
+
 def verify_runtime(runtime):
     executable = runtime / "bin/python3"
     if not executable.is_file() or not os.access(executable, os.X_OK):
@@ -297,6 +310,7 @@ def verify_app(app):
         raise ValueError("Updates must require signed feeds and archives")
     if info.get("SUEnableAutomaticChecks") is not False or info.get("SUAllowsAutomaticUpdates") is not False:
         raise ValueError("Unexpected automatic Sparkle schedule/download setting")
+    verify_minimum_system(app)
     verify_runtime(runtime)
     # Runtime executable_path is its own bin/, not the GUI's Contents/MacOS/.
     for path in verify_native(app, app / "Contents/MacOS"):

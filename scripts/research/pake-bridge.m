@@ -294,8 +294,10 @@ void AFHTTP3Check(nw_parameters_t parameters, NSString *serviceID, NSData *publi
         if (state != nw_connection_state_ready) return;
         nw_protocol_metadata_t quic = nw_connection_copy_protocol_metadata(connection, nw_protocol_copy_quic_definition());
         sec_protocol_metadata_t security = quic ? nw_quic_copy_sec_protocol_metadata(quic) : nil;
-        const char *alpn = security ? sec_protocol_metadata_get_negotiated_protocol(security) : NULL;
-        if (!alpn || strcmp(alpn, "h3") != 0) { finish(0, -5); return; }
+        const char *alpn = security ? sec_protocol_metadata_copy_negotiated_protocol(security) : NULL;
+        BOOL http3 = alpn && strcmp(alpn, "h3") == 0;
+        free((void *)alpn);
+        if (!http3) { finish(0, -5); return; }
         printf("native_http3_client_ready alpn=h3\n");
         const char *method = *(const char **)dlsym(library, "nw_http_request_method_post");
         id message = request(method, NULL, NULL, path.UTF8String);

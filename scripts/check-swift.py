@@ -6,6 +6,7 @@ from pathlib import Path
 import plistlib
 import shutil
 import subprocess
+import build
 import sparkle
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,7 +45,7 @@ def main():
             "CFBundleVersion": product_info["CFBundleVersion"], "LSUIElement": True,
             **{key: value for key, value in product_info.items() if key.startswith("SU")},
         }))
-        subprocess.run(["xcrun", "swiftc", "-D", "AIRFOLDER_CHECKS", "-parse-as-library",
+        subprocess.run(["xcrun", "swiftc", *build.TARGET, "-D", "AIRFOLDER_CHECKS", "-parse-as-library",
                         "-framework", "Cocoa", "-framework", "UserNotifications", "-framework", "QuickLookThumbnailing",
                         "-framework", "UniformTypeIdentifiers", "-framework", "ImageIO", "-framework", "ServiceManagement",
                         "-F", str(framework_dir), "-framework", "Sparkle", "-Xlinker", "-rpath", "-Xlinker", "@loader_path/../Frameworks",
