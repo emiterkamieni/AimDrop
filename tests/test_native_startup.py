@@ -4,6 +4,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import uuid
 
 from receiver.native import NativeReceiver, start_receiver
 from tests.test_buffered_flow import Worker
@@ -96,6 +97,27 @@ main.start_receiver = lambda *args: native.start_receiver(*args, delays=(0.01,))
             worker.close()
         self.assertEqual(worker.process.returncode, 0)
         self.assertEqual([event["event"] for event in worker.observed][:2], ["startup_retry", "ready"])
+
+    def test_update_can_shut_the_worker_down_while_the_helper_is_starting(self):
+        class StartingWorker(Worker):
+            def event(self, kind):  # The constructor waits for ready, which never comes here.
+                return dict(super().event("startup_retry"), port=None) if kind == "ready" else super().event(kind)
+
+        path = str(self.helper(failures=99))
+        setup = """
+from receiver import main, native
+sys.argv += ["--native-helper", %r, "--native-artwork", %r]
+main.start_receiver = lambda *args: native.start_receiver(*args, delays=(30,))
+""" % (path, path)
+        request = str(uuid.uuid4())
+        with (self.root / "worker.log").open("w") as log:
+            worker = StartingWorker(self.root / "state", log, setup=setup)
+            self.addCleanup(worker.close)
+            worker.command(dict(command="prepare_update", request_id=request))
+            self.assertIs(worker.event("update_status")["idle"], True)
+            worker.command(dict(command="shutdown_when_idle", request_id=request))
+            self.assertEqual(worker.event("shutdown_complete")["request_id"], request)
+            self.assertEqual(worker.process.wait(timeout=10), 0)
 
 
 if __name__ == "__main__":

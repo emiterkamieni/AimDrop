@@ -27,6 +27,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--tamper", choices=("archive", "feed"), help="Require signature failure without replacing the app")
     parser.add_argument("--login", choices=("on", "off"), default="off", help="Login-item setting applied before the update")
+    parser.add_argument("--receiver", choices=("running", "stopped"), default="running", help="Receiver state when the update is installed")
     args = parser.parse_args()
     root = ROOT / "dist/update-experiment"
     root.mkdir(parents=True, exist_ok=True)
@@ -48,7 +49,7 @@ def main():
     base = f"http://127.0.0.1:{server.server_port}/"
     tools = sparkle.prepare() / "bin"
     public = subprocess.check_output([tools / "generate_keys", "--account", "AimDrop-UpdateExperiment", "-p"], text=True).strip()
-    config = dict(version="0.8.3", build=second, public_key=public, feed=base + "appcast.xml", state=str(state), install="no", login=args.login)
+    config = dict(version="0.8.3", build=second, public_key=public, feed=base + "appcast.xml", state=str(state), install="no", login=args.login, receiver=args.receiver)
     config_path = state / "config.json"
     config_path.write_text(json.dumps(config))
     app = root / "AimDrop.app"
@@ -131,7 +132,9 @@ def main():
     assert (payload / "retained.txt").read_text() == "Retained across the Sparkle update"
     assert Inbox(state / "Incoming").list_ready()[0]["id"] == transfer
     package.verify_app(app)
-    print("PASS: signed ad-hoc update, real drain/clean shutdown, exact-path replacement, relaunch, native receiver ready, login setting preserved (" + args.login + "), identity/backlog preservation, second copy unchanged")
+    stopped = "Update experiment receiver stopped" in (state / "receiver.log").read_text()
+    assert stopped == (args.receiver == "stopped")
+    print("PASS: signed ad-hoc update, " + ("receiver already stopped" if stopped else "real drain/clean shutdown") + ", exact-path replacement, relaunch, native receiver ready, login setting preserved (" + args.login + "), identity/backlog preservation, second copy unchanged")
     print("Evidence:", state)
     server.shutdown()
     (state / "cleanup").touch()

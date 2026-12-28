@@ -96,6 +96,15 @@ import ServiceManagement
         coordinator.begin { installed = $0 }
         coordinator.workerExited(success: false)
         precondition(!installed && coordinator.phase == .idle, "An unexpected worker exit cancels the update")
+
+        let sent = commands.count
+        uiReady = false
+        coordinator.begin(workerRunning: false) { installed = $0 }
+        precondition(!installed && coordinator.phase == .waiting && coordinator.canCancel, "Open UI blocks the update without a worker too")
+        uiReady = true; coordinator.advance()
+        precondition(installed && coordinator.phase == .ready && commands.count == sent)
+        coordinator.resetAfterInstallerFailure()
+        precondition(coordinator.phase == .idle)
     }
 
     static func driverChecks() {
@@ -204,6 +213,44 @@ import ServiceManagement
         precondition(ready && app.pendingIDsForChecks.contains(id), "An unsaved receipt survives the restart barrier")
     }
 
+    static func unavailableReceiverChecks() {
+        let suite = "pl.aimdrop.update-receiver." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let id = UUID().uuidString.lowercased()
+        func wait(_ condition: () -> Bool) {
+            let deadline = Date().addingTimeInterval(3)
+            while !condition() && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        }
+        for running in [false, true] {
+            let app = AppDelegate()
+            var commands: [[String: Any]] = []
+            app.prepareForChecks(defaults: defaults, preferences: AppPreferences(language: .polish)) {
+                commands.append($0); return running
+            }
+            app.eventForChecks(["event": "pending", "transfers": [["id": id, "files": ["example.txt"], "count": 1, "paths": []]]])
+            app.receiverUnavailableForChecks(running: running)
+            var result: Bool?
+            app.prepareUpdateForChecks { result = $0 }
+            precondition(result == nil, "An open picker still delays the update")
+            app.cancelFolderForChecks(); app.releasePickerForChecks()
+            if running {
+                // Still starting: its process accepts the ordinary clean shutdown.
+                let request = commands.first { $0["command"] as? String == "prepare_update" }!["request_id"] as! String
+                app.eventForChecks(["event": "update_status", "request_id": request, "idle": true])
+                wait { commands.contains { $0["command"] as? String == "shutdown_when_idle" } }
+                app.eventForChecks(["event": "shutdown_complete", "request_id": request])
+                app.updateWorkerExitedForChecks()
+            } else {
+                wait { result != nil }
+                precondition(commands.allSatisfy { !["prepare_update", "shutdown_when_idle"].contains($0["command"] as? String) })
+            }
+            precondition(result == true, "An unavailable receiver must not silently cancel the update")
+            precondition(app.pendingIDsForChecks.contains(id))
+            app.closeForChecks()
+        }
+    }
+
     static func presentationChecks() throws {
         let preview = URL(fileURLWithPath: ".build/previews", isDirectory: true)
         try FileManager.default.createDirectory(at: preview, withIntermediateDirectories: true)
@@ -256,7 +303,7 @@ import ServiceManagement
 
     static func main() throws {
         _ = NSApplication.shared; NSApp.setActivationPolicy(.accessory); NSApp.finishLaunching()
-        scheduleChecks(); restartChecks(); driverChecks(); settingsChecks(); pickerChecks(); trashConfirmationChecks(); try presentationChecks()
-        print("PASS: 24h cadence/migration, notification delivery/dedup, consent, cancellation during extraction/drain, resumed installation, correlated clean shutdown, real picker preservation, settings login failure, live language and 15-language updater layout")
+        scheduleChecks(); restartChecks(); driverChecks(); settingsChecks(); pickerChecks(); trashConfirmationChecks(); unavailableReceiverChecks(); try presentationChecks()
+        print("PASS: 24h cadence/migration, notification delivery/dedup, consent, cancellation during extraction/drain, resumed installation, correlated clean shutdown, real picker preservation, stopped and starting receiver, settings login failure, live language and 15-language updater layout")
     }
 }

@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var commandForChecks: (([String: Any]) -> Bool)?
     private var storageForChecks: URL?
     private var automaticHoldsForChecks = true
+    private var workerRunningForChecks = false
     #endif
 
     private var supportDirectory: URL {
@@ -261,6 +262,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         return item
     }
 
+    private var workerRunning: Bool {
+        #if AIRFOLDER_CHECKS
+        if commandForChecks != nil { return workerRunningForChecks }
+        #endif
+        return worker?.isRunning == true
+    }
+
     private func startWorker() throws {
         discoveryStatus = nil
         guard let resources = Bundle.main.resourceURL else {
@@ -313,6 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 self.savingTransfers.removeAll()
                 self.trashingTransfers.removeAll()
                 self.holdRequests.removeAll()
+                self.retentionRequestID = nil; self.languageRequestID = nil
                 self.heldTransfers.removeAll()
                 self.choosingRequest = nil
                 self.trashAlert?.window.close()
@@ -1084,9 +1093,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         sparkleUpdater.onPresented = { [weak self] in self?.updater.markNotified($0) }
         sparkleUpdater.canCancelPreparation = { [weak self] in self?.updateRestart.canCancel ?? true }
         sparkleUpdater.prepareRestart = { [weak self] completion in
-            guard let self, self.workerReady else { completion(false); return }
+            guard let self else { completion(false); return }
             self.settingsResolvedForUpdate = false; self.resolvingUpdateSettings = false; self.updateSettingsFailed = false
-            self.updateRestart.begin(completion)
+            // A stopped receiver must not block the update that may repair it.
+            // One that is still starting already accepts the shutdown commands.
+            self.updateRestart.begin(workerRunning: self.workerReady || self.workerRunning, completion)
             // An unconfirmed delete is not an already-started Trash operation.
             // Close admission first: dismissing the alert normally presents
             // the next pending picker, which must not start during preparation.
@@ -1171,7 +1182,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             }
         }
         experimentTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            guard let self, self.workerReady else { return }
+            guard let self else { return }
+            if config["receiver"] == "stopped", config["install"] == "yes",
+               FileManager.default.fileExists(atPath: self.supportDirectory.appendingPathComponent("install").path) {
+                // Reproduce an update offered after the receiver has exited.
+                if self.workerRunning { self.worker?.terminate(); return }
+                guard !self.workerReady else { return }  // Termination is not handled yet.
+                self.experimentTimer?.invalidate()
+                self.log("Update experiment receiver stopped")
+                self.closeError()
+                self.sparkleUpdater.checkManually()
+                return
+            }
+            guard self.workerReady else { return }
             if config["install"] == "yes", FileManager.default.fileExists(atPath: self.supportDirectory.appendingPathComponent("install").path) {
                 self.experimentTimer?.invalidate()
                 self.sparkleUpdater.checkManually()
@@ -1234,6 +1257,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func cancelFolderForChecks() { panel?.cancel(nil) }
     func showSettingsForChecks() -> SettingsWindowController { showSettings(); return settingsWindow! }
     func prepareUpdateForChecks(_ completion: @escaping (Bool) -> Void) { configureUpdates(); sparkleUpdater.prepareRestart?(completion) }
+    func receiverUnavailableForChecks(running: Bool) { workerReady = false; workerRunningForChecks = running }
+    func releasePickerForChecks() { panel = nil; presentNextPending() }
     func updateWorkerExitedForChecks() { updateRestart.workerExited(success: true) }
     var updateItemForChecks: NSMenuItem { updateItem }
     func showAboutForChecks() -> NSWindow? { showAbout(); return aboutWindow }

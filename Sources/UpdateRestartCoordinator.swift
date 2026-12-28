@@ -17,12 +17,14 @@ final class UpdateRestartCoordinator {
     var active: Bool { phase != .idle }
     var canCancel: Bool { phase == .idle || phase == .waiting }
 
-    func begin(_ completion: @escaping (Bool) -> Void) {
+    /// Without a worker there is nothing to drain; only the UI must be ready.
+    func begin(workerRunning: Bool = true, _ completion: @escaping (Bool) -> Void) {
         guard phase == .idle else { completion(false); return }
         requestID = UUID().uuidString.lowercased()
         self.completion = completion
-        phase = .waiting; workerIdle = false; acknowledged = false; exited = false
+        phase = .waiting; workerIdle = !workerRunning; acknowledged = !workerRunning; exited = !workerRunning
         onChange?()
+        guard workerRunning else { advance(); return }
         guard send?(["command": "prepare_update", "request_id": requestID!]) == true else { fail(); return }
     }
     func receive(_ event: [String: Any]) {
@@ -43,6 +45,7 @@ final class UpdateRestartCoordinator {
     func advance() {
         guard phase == .waiting, workerIdle, uiReady?() == true else { return }
         phase = .stopping; onChange?()
+        if exited { finishIfReady(); return }
         if send?(["command": "shutdown_when_idle", "request_id": requestID!]) != true { fail() }
     }
     func workerExited(success: Bool) {
