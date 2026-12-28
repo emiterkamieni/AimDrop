@@ -23,7 +23,7 @@ from receiver.http import ReceiverServer
 from receiver.inbox import Inbox
 from receiver.media import load_capabilities
 from receiver.localization import configure, error_message, language_code, message
-from receiver.native import NativeReceiver
+from receiver.native import NativeReceiver, start_receiver
 from receiver.sessions import Sessions
 from receiver.retention import InboxMaintenance, retention_days
 from receiver.trash import MacTrash
@@ -384,13 +384,14 @@ def main():
             stopped.set()
 
     try:
-        if args.native_helper:
-            native = NativeReceiver(args.native_helper, args.native_artwork, args.state_dir / "Pairing",
-                                    args.name, server.server_port, emit, stopped, loopback=args.native_loopback,
-                                    avatar=args.native_avatar, avatar_digest=args.avatar_digest)
+        # Reads stdin during startup too, so quitting interrupts a retry delay.
         threading.Thread(target=commands, name="ui-commands", daemon=True).start()
-        if native:
-            if not native.wait_ready():
+        if args.native_helper:
+            native = start_receiver(lambda: NativeReceiver(
+                args.native_helper, args.native_artwork, args.state_dir / "Pairing",
+                args.name, server.server_port, emit, stopped, loopback=args.native_loopback,
+                avatar=args.native_avatar, avatar_digest=args.avatar_digest), emit, stopped)
+            if not native:
                 return
         elif not args.no_advertise:
             advert = Advertisement(instance, server.server_port,

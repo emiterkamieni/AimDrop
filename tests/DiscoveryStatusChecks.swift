@@ -12,6 +12,8 @@ import Cocoa
         let app = AppDelegate()
         app.prepareForChecks(defaults: defaults, preferences: preferences, reservePicker: false) { _ in true }
         defer { app.closeForChecks() }
+        app.eventForChecks(["event": "startup_retry"])
+        precondition(app.statusForChecks == "Oczekiwanie na usługi systemowe…")
         // Native discovery can report before the worker's initial ready event.
         app.eventForChecks(["event": "discovery_status", "status": "waiting"])
         app.eventForChecks(["event": "ready", "name": preferences.receiverName,

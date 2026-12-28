@@ -104,6 +104,9 @@ Ordinary application restarts preserve pairing.
 AimDrop advertises to nearby devices over Apple's AWDL Wi-Fi link. It automatically
 stays out of the system AirDrop picker on the Mac running AimDrop; no setting is needed.
 
+Right after a restart, macOS may not be ready to start the receiver. The menu then
+shows **Waiting for system services…** while AimDrop retries for up to a few minutes.
+
 If AWDL is unavailable, the menu shows **Waiting for Wi-Fi…**. AimDrop automatically
 rebuilds discovery after AWDL disappears, its address changes, an advertisement
 cannot be sent, or the Mac wakes. **Restoring receiver visibility…** indicates that

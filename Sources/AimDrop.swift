@@ -412,6 +412,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                   ["advertising", "waiting", "retrying"].contains(status) else { return }
             discoveryStatus = status
             refreshStatusLine()
+        case "startup_retry":
+            setReceiverStatus("Waiting for system services…", "Oczekiwanie na usługi systemowe…")
         case "ready":
             workerReady = true
             #if AIMDROP_UPDATE_EXPERIMENT

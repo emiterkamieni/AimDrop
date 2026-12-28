@@ -74,6 +74,13 @@ and after a detected wake; refreshing never adds a local Bonjour registration.
 Discovery status is forwarded separately from worker readiness, so discovery
 recovery does not gate inbox access or the update-drain protocol.
 
+The helper needs macOS pairing services (`rapportd`), which can be late when
+AimDrop opens at login. `start_receiver` replaces a helper that fails before
+readiness after 5, 15 and 30 seconds, emitting `startup_retry` before each wait.
+Only errors the helper marks `retryable`, and startup timeouts, are retried;
+invalid settings, artwork or stored state fail at once. A helper lost after readiness is not
+restarted.
+
 Discovery recovery handles a missing AWDL interface, AWDL address changes and
 advertisement-send failures, and refreshes visibility after system wake. The UI
 shows **Waiting for Wi-Fi…** while AWDL is unavailable and **Restoring receiver

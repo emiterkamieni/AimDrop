@@ -24,8 +24,9 @@ final class HelperEvents: @unchecked Sendable {
             try output.write(contentsOf: data)
         } catch { exit(1) }
     }
-    func fatal() -> Never {
-        send("error", ["message": "Nie można uruchomić natywnego odbiornika AirDrop. Szczegóły w dzienniku AimDrop."])
+    func fatal(retryable: Bool = false) -> Never {
+        send("error", ["message": "Nie można uruchomić natywnego odbiornika AirDrop. Szczegóły w dzienniku AimDrop.",
+                       "retryable": retryable])
         exit(1)
     }
 }
@@ -213,7 +214,10 @@ actor NativeReceiverHost {
         Task {
             do {
                 let host = try NativeReceiverHost(options: options, events: events)
-                try await host.start()
+                // Settings and stored state are valid; what remains depends on
+                // macOS services, which can be late right after login.
+                do { try await host.start() }
+                catch { print("native_receiver_error=\(error)"); events.fatal(retryable: true) }
                 let refresh = Task {
                     var previous = AWDLAdvertisement.continuousTime
                     var nextRefresh = previous + 3600

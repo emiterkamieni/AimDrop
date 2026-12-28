@@ -10,6 +10,30 @@ from .localization import message, text
 
 LOG = logging.getLogger("airfrajer")
 
+# After a reboot AimDrop can open at login before macOS pairing services
+# respond; the helper then exits. Seconds to wait before each new attempt.
+STARTUP_RETRY_DELAYS = (5, 15, 30)
+
+
+def start_receiver(create, emit, stopped, delays=STARTUP_RETRY_DELAYS):
+    """Return a ready receiver, or None when stopped; raise after the last attempt."""
+    for delay in (*delays, None):
+        native = create()
+        try:
+            if native.wait_ready():
+                return native
+        except RuntimeError as error:
+            native.close()
+            if delay is None or not native.retryable:
+                raise
+            LOG.warning("Native receiver startup failed (%s); retrying in %s s", error, delay)
+        else:
+            native.close()
+            return None
+        emit("startup_retry")
+        if stopped.wait(delay):
+            return None
+
 
 class NativeReceiver:
     def __init__(self, executable, artwork, state_dir, name, port, emit, stopped, loopback=False, avatar=None, avatar_digest=None):
@@ -19,6 +43,7 @@ class NativeReceiver:
         self.closing = False
         self.ready = threading.Event()
         self.ready_fields = None
+        self.retryable = False
         self.pending = {}
         self.quiesce_request = None
         self.quiesced = False
@@ -78,6 +103,7 @@ class NativeReceiver:
                     if status in ("advertising", "waiting", "retrying"):
                         self.emit("discovery_status", status=status)
                 elif event == "error":
+                    self.retryable = value.get("retryable") is True
                     break
         except (OSError, ValueError, TypeError, AttributeError):
             LOG.warning("Invalid native receiver control channel")
@@ -86,7 +112,8 @@ class NativeReceiver:
             with self.lock:
                 for done, _ in self.pending.values():
                     done.set()
-            if not self.closing and not self.stopped.is_set():
+            # Before readiness, start_receiver decides whether to retry or fail.
+            if self.ready_fields and not self.closing and not self.stopped.is_set():
                 self.emit("error", fatal=True, message=text("The native AirDrop receiver stopped. Restart AimDrop.", "Natywny odbiornik AirDrop zatrzymał się. Uruchom AimDrop ponownie."))
                 self.stopped.set()
 
@@ -96,6 +123,7 @@ class NativeReceiver:
             if self.stopped.is_set():
                 return None
             if time.monotonic() >= deadline:
+                self.retryable = True
                 raise RuntimeError(message("The AirDrop receiver took too long to start.", "Upłynął czas uruchamiania odbiornika AirDrop."))
         if not self.ready_fields:
             raise RuntimeError(message("Cannot start the native AirDrop receiver.", "Nie można uruchomić natywnego odbiornika AirDrop."))
