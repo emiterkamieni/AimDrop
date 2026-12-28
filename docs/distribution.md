@@ -104,7 +104,7 @@ Increment both the displayed release version and the monotonic build number in
 `scripts/build.py`. To build and sign a release:
 
 ```sh
-python3 -B scripts/prepare-update.py --version 0.8.10 --notes docs/releases/0.8.10.md
+python3 -B scripts/prepare-update.py --version 0.8.11 --notes docs/releases/0.8.11.md
 # Optional: --notes release-notes.md --previous-appcast previous-appcast.xml
 # After packaging separately: add --existing-build
 # To keep the current dist/AimDrop.app running: add --archive-only
@@ -133,14 +133,15 @@ The archive URLs point to specific release tags, not mutable latest ZIPs.
 Version 0.8.4 (build 24) is the first public updater-bearing release. Public
 0.8.2 and earlier clients must install it manually once. The local 0.8.3 build
 (build 23) can install 0.8.4 or later through its existing updater using the same public key.
-Version 0.8.10 uses build 30 and can update 0.8.3 through 0.8.9 in the app.
+Version 0.8.11 uses build 31 and can update 0.8.3 through 0.8.10 in the app.
 
 Run `python3 -B scripts/check-update-experiment.py` for an actual two-version
 update using an isolated full bundle under `dist/update-experiment`, a local
 signed feed, test-only bundle identity/storage and native loopback transport.
 It verifies exact-path replacement, relaunch, the real clean-shutdown barrier,
 login status and inbox/identity persistence. Use `--login on` to test enabled
-registration, or `--tamper archive` / `--tamper feed` to verify rejection.
+registration, `--receiver stopped` to update after the receiver has exited, or
+`--tamper archive` / `--tamper feed` to verify rejection.
 The two test versions contain differently compiled/signed native helpers too.
 `scripts/check-native-update.py --app dist/AimDrop.app` exercises native paired
 HTTP3 transfers before, after canceling, and during the drain barrier (using the
